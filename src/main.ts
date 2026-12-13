@@ -17,7 +17,7 @@ import { initThemeToggle } from "./theme.ts";
 import { initBackButton } from "./back-button.ts";
 import { isLightboxOpen, hideLightbox } from "./lightbox.ts";
 import { renderCacheInfo, setStatus, clearStats } from "./browse-stats.ts";
-import { runSync } from "./sync.ts";
+import { runSync, scheduleDebounce, setBackgroundSyncHandler } from "./sync.ts";
 import { handleSyncResult, type SyncDeps } from "./sync-handlers.ts";
 import { switchRegion, openChangeRegionDialog, handleSwitchRegionClick } from "./region.ts";
 import { doFetchAndCacheEn, doFetchAndCacheJp } from "./card-loader.ts";
@@ -157,10 +157,11 @@ async function init(): Promise<void> {
 
   initBrowseTab({
     onCollectionChanged: async () => {
+      scheduleDebounce();
       await refreshCollectionOverlay();
       await loadCollectionTab(state.activeRegion, undefined, state.regionPreference);
     },
-    onWishlistChanged: async () => { await loadWishlistTab(state.activeRegion); },
+    onWishlistChanged: async () => { scheduleDebounce(); await loadWishlistTab(state.activeRegion); },
     onEditInCollection: (entry) => {
       tabNav!.switchTo("collection");
       scrollToEntry(entry.id!);
@@ -184,6 +185,7 @@ async function init(): Promise<void> {
     } else if (result === "invalid") {
       alert("Import failed: invalid or unrecognised backup file.");
     } else if (typeof result === "object") {
+      scheduleDebounce();
       await reloadAllTabs();
       const unknownMsg = result.unknownCount > 0 ? ` (${result.unknownCount} unknown codes kept)` : "";
       showToast(
@@ -240,6 +242,8 @@ async function init(): Promise<void> {
     regionPreference: () => state.regionPreference,
     reloadTabs:       reloadAllTabs,
   };
+
+  setBackgroundSyncHandler((r) => handleSyncResult(r, syncDeps, true));
 
   await runStartup(state, {
     setControlsDisabled,

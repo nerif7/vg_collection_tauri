@@ -39,6 +39,7 @@ VGCollection-*.apk
 # Cloud sync — auth & meta (private, per-device)
 userdata/auth.json
 userdata/sync-meta.json
+userdata/sync-base.json
 userdata/backups/
 
 # Cloudflare Worker

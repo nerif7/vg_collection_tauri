@@ -63,6 +63,7 @@ src/
 ├── image-cache.ts        # Offline image cache — getImageSrc (lazy download + base64 storage), clearAllImageCache, clearOrphanedImageCache
 ├── settings.ts           # Load/save region preference + active region to userdata/settings.json
 ├── onboarding.ts         # First-launch region selection dialog
+├── sync-merge.ts         # Pure three-way merge (base/local/remote) for cloud sync — no I/O, testable
 ├── types.ts              # All TypeScript interfaces and types
 └── styles.css            # Tailwind CSS v4 — design tokens, responsive layout, dark mode
 

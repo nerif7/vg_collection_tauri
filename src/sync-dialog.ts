@@ -1,5 +1,6 @@
 import type { ConflictEntry } from "./types.ts";
 import { trapFocus } from "./focus-trap.ts";
+import { conflictKey } from "./sync-merge.ts";
 
 export type FirstLoginChoice = "merge" | "use_cloud" | "export_first" | "keep_local" | "cancel";
 
@@ -165,7 +166,7 @@ export function showConflictDialog(
   onCancel:   () => void
 ): void {
   const choices = new Map<string, "local" | "remote">(
-    conflicts.map((c) => [`${c.cardCode}|${c.region}`, "local"])
+    conflicts.map((c) => [conflictKey(c), "local"])
   );
 
   const backdrop = document.createElement("div");
@@ -195,7 +196,7 @@ export function showConflictDialog(
   const close = () => backdrop.remove();
 
   for (const conflict of conflicts) {
-    const key  = `${conflict.cardCode}|${conflict.region}`;
+    const key  = conflictKey(conflict);
     const name = cardMap.get(conflict.cardCode)?.displayName ?? conflict.cardCode;
 
     const card = document.createElement("div");
@@ -203,7 +204,7 @@ export function showConflictDialog(
 
     const cardTitle = document.createElement("div");
     cardTitle.style.cssText = "font-weight:600;margin-bottom:8px";
-    cardTitle.textContent = `${name} (${conflict.cardCode})`;
+    cardTitle.textContent = `${name} (${conflict.cardCode}) — ${conflict.local?.location || "no location"}`;
     card.appendChild(cardTitle);
 
     const row = document.createElement("div");

@@ -136,8 +136,9 @@ export interface SyncPayload {
 }
 
 export interface SyncMeta {
-  lastSyncedAt: number;   // server timestamp — used to detect remoteDirty
-  lastLocalAt?:  number;  // local file mtime snapshot — used to detect localDirty
+  lastSyncedAt:   number;  // legacy (≤0.4): server time of last sync
+  lastLocalAt?:   number;  // legacy (≤0.4): local file mtime snapshot
+  remoteVersion?: number;  // server-assigned version of the last synced state; compared by equality
 }
 
 export interface ConflictEntry {

@@ -3,7 +3,7 @@ import type { DiffEntry, DiffSummary } from "./sync-dialog.ts";
 import { loadSession } from "./auth.ts";
 import { exportBackup } from "./export-import.ts";
 import { resolveFirstLogin, resolveAndSync, runSync } from "./sync.ts";
-import { getAllCollectionEntries } from "./collection-db.ts";
+import { applyConflictChoices } from "./sync-merge.ts";
 import { updateSyncTimestamp, flashSyncResult } from "./sync-menu.ts";
 import { showToast } from "./toast.ts";
 
@@ -53,7 +53,8 @@ function computeDiff(
 
 export async function handleSyncResult(
   result: Awaited<ReturnType<typeof runSync>>,
-  deps: SyncDeps
+  deps: SyncDeps,
+  quiet = false
 ): Promise<void> {
   switch (result.status) {
     case "pulled":
@@ -61,9 +62,15 @@ export async function handleSyncResult(
       flashSyncResult("✓");
       await deps.reloadTabs();
       break;
+    case "merged":
+      showToast("Changes from another device merged ✓", "success");
+      flashSyncResult("✓");
+      await deps.reloadTabs();
+      break;
     case "pushed":
-      showToast("Synced to cloud ✓", "success");
       updateSyncTimestamp();
+      if (quiet) break;
+      showToast("Synced to cloud ✓", "success");
       flashSyncResult("✓");
       break;
     case "unauthorized":
@@ -71,6 +78,7 @@ export async function handleSyncResult(
       flashSyncResult("⚠");
       break;
     case "error":
+      if (quiet) break;
       showToast("Sync failed, working offline", "error");
       flashSyncResult("⚠");
       break;
@@ -90,20 +98,7 @@ export async function handleSyncResult(
         nameMap,
         async (choices) => {
           try {
-            const localCollection = await getAllCollectionEntries();
-            const resolved = [...localCollection];
-            for (const conflict of result.conflicts) {
-              const key    = `${conflict.cardCode}|${conflict.region}`;
-              const choice = choices.get(key) ?? "local";
-              if (choice === "remote" && conflict.remote) {
-                const idx = resolved.findIndex(
-                  (e) => e.cardCode === conflict.cardCode &&
-                         e.location === conflict.remote!.location &&
-                         e.region   === conflict.region
-                );
-                if (idx !== -1) resolved[idx] = { ...resolved[idx], quantity: conflict.remote.quantity };
-              }
-            }
+            const resolved = applyConflictChoices(result.merged, result.conflicts, choices);
             await resolveAndSync(session.token, resolved, result.remote);
             showToast("Conflicts resolved ✓", "success");
             flashSyncResult("✓");

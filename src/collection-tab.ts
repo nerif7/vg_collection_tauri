@@ -86,6 +86,7 @@ export function initCollectionTab(cards: Card[], regionPreference: "EN" | "JP" |
 
   document.getElementById("manageLocationsBtn")?.addEventListener("click", () => {
     openLocationManager(async () => {
+      onCollectionChanged?.();
       if (selectedId !== null) {
         const entry = allEntries.find((e) => e.id === selectedId);
         if (entry) await renderPreview(entry);
