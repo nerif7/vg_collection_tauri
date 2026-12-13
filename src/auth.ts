@@ -3,7 +3,6 @@ import { once } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 const OAUTH_CALLBACK_EVENT = "oauth-callback";
-const _isAndroid = navigator.userAgent.includes("Android");
 
 // Waits for OAuth callback URL — uses Tauri event (desktop) or file polling on focus (Android)
 function _waitForOAuthCallback(): Promise<string> {
@@ -35,8 +34,7 @@ function _waitForOAuthCallback(): Promise<string> {
     // Android fallback: poll pending-oauth.txt when app regains focus
     const onFocus = async () => {
       if (settled) return;
-      const cmd = _isAndroid ? "read_pending_oauth_android" : "read_pending_oauth";
-      const url = await invoke<string | null>(cmd).catch(() => null);
+      const url = await invoke<string | null>("read_pending_oauth").catch(() => null);
       if (url) { clearTimeout(timeout); settle(url); }
     };
     window.addEventListener("focus", onFocus);
@@ -103,6 +101,8 @@ export async function clearSession(): Promise<void> {
 export async function signInWithGoogle(): Promise<AuthSession> {
   const codeVerifier  = generateCodeVerifier();
   const codeChallenge = await generateCodeChallenge(codeVerifier);
+  // Ties the callback to this login attempt, so a request forged by another local process is rejected.
+  const state         = generateCodeVerifier();
 
   // Loopback works on both desktop and Android (same-device localhost)
   const port = await invoke<number>("start_oauth_listener");
@@ -118,6 +118,7 @@ export async function signInWithGoogle(): Promise<AuthSession> {
     code_challenge:        codeChallenge,
     code_challenge_method: "S256",
     prompt:                "select_account",
+    state,
   });
 
   await openUrl(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
@@ -125,6 +126,7 @@ export async function signInWithGoogle(): Promise<AuthSession> {
   const callbackUrl = await callbackPromise;
 
   const parsed = new URL(callbackUrl);
+  if (parsed.searchParams.get("state") !== state) throw new Error("Sign-in response did not match this request — please try again");
   const code   = parsed.searchParams.get("code");
   if (!code) throw new Error("No authorization code in callback URL");
 
