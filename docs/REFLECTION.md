@@ -775,6 +775,18 @@ A good split has two properties: each piece has a clear name for what it does, a
 
 ---
 
+### Bug 23: Data corrections in the card database never reached installed apps ✅ Fixed
+
+**What happened:** `vanguard-library-db` fixed a few hundred cards (wrong triggers, tokens filed as "Others", missing races) without adding or removing any card. Installed apps kept showing the old values.
+
+**Root cause:** `checkForUpdatesEn/Jp()` decided to re-download only when `version.json` `cardCount` differed from the cached count. A pure correction release keeps the count the same, so the check always said "up to date".
+
+**The fix:** The cache meta now stores `versionLastUpdate`, and the check also re-downloads when `version.json` `lastUpdate` differs. Old caches without the field refresh once.
+
+**Lesson:** A count is a proxy for "new items", not for "changed items". An update check needs a signal that changes on *every* data change: a timestamp, a hash or a commit SHA.
+
+---
+
 ### Design Note: About dialog version number not included in version bump checklist
 
 The About dialog (`about-dialog.ts`) had `v0.1.0` hardcoded since Phase 1 and was never updated during three subsequent version bumps (v0.1.0 → v0.2.0 → v0.3.0). Caught during pre-merge audit at v0.4.0.

@@ -327,6 +327,17 @@ SHA check fails silently and cached data is used as-is. Acceptable for a persona
 
 ---
 
+**Update (v0.4.1): cardCount alone misses data fixes.** The check that shipped compares
+`version.json` `cardCount` with the cached count, and falls back to the commit SHA only when
+`version.json` is missing. A database release that only *corrects* cards (triggers, unit
+types, races) keeps the count identical, so installed apps never re-downloaded it. The fix:
+also compare `version.json` `lastUpdate` with `versionLastUpdate` stored in the cache meta.
+Caches written before this change have no `versionLastUpdate`, so they refresh once on the
+next start. Trade-off: `lastUpdate` is shared by EN and JP, so a JP-only update also
+re-downloads EN. It is a single extra download per database update, which is acceptable.
+
+---
+
 ### 3.10 Extracting a DOM builder with callbacks instead of module state access
 
 `buildEditSection` in `collection-tab.ts` grew to 122 lines. It built the qty/move/remove
