@@ -25,13 +25,14 @@ export async function doFetchAndCacheEn(state: CardLoaderState): Promise<void> {
   const result = await fetchFromGitHub();
   state.allEnCards = result.cards;
   if (state.activeRegion === "EN") state.allCards = state.allEnCards;
-  const sha = await fetchLatestCommitSha();
+  const [sha, version] = await Promise.all([fetchLatestCommitSha(), fetchVersionInfo()]);
 
   if (state.activeRegion === "EN") setStatus("Saving EN cards to cache…", "loading");
   await saveCards(result.cards);
   state.enMeta = {
     lastFetchAt: Date.now(), lastCommitSha: sha,
     cardCount: result.cards.length, sizeBytes: result.totalBytes,
+    versionLastUpdate: version?.lastUpdate ?? null,
   };
   await saveMeta(state.enMeta);
 
@@ -48,13 +49,14 @@ export async function doFetchAndCacheJp(state: CardLoaderState): Promise<void> {
   const result = await fetchFromGitHubJp();
   state.allJpCards = result.cards;
   if (state.activeRegion === "JP") state.allCards = state.allJpCards;
-  const sha = await fetchLatestCommitShaJp();
+  const [sha, version] = await Promise.all([fetchLatestCommitShaJp(), fetchVersionInfo()]);
 
   if (state.activeRegion === "JP") setStatus("Saving JP cards to cache…", "loading");
   await saveCardsJp(result.cards);
   state.jpMeta = {
     lastFetchAt: Date.now(), lastCommitSha: sha,
     cardCount: result.cards.length, sizeBytes: result.totalBytes,
+    versionLastUpdate: version?.lastUpdate ?? null,
   };
   await saveMetaJp(state.jpMeta);
 
@@ -72,7 +74,8 @@ export async function checkForUpdatesEn(meta: CacheMeta, state: CardLoaderState)
     const version = await fetchVersionInfo();
     let needsUpdate: boolean;
     if (version) {
-      needsUpdate = version.cardCount !== meta.cardCount;
+      // Data fixes keep cardCount unchanged, so lastUpdate is the signal for those
+      needsUpdate = version.cardCount !== meta.cardCount || version.lastUpdate !== meta.versionLastUpdate;
     } else {
       const sha = await fetchLatestCommitSha();
       needsUpdate = !!sha && sha !== meta.lastCommitSha;
@@ -92,7 +95,7 @@ export async function checkForUpdatesJp(meta: CacheMeta, state: CardLoaderState)
     const version = await fetchVersionInfo();
     let needsUpdate: boolean;
     if (version?.cardCountJp !== undefined) {
-      needsUpdate = version.cardCountJp !== meta.cardCount;
+      needsUpdate = version.cardCountJp !== meta.cardCount || version.lastUpdate !== meta.versionLastUpdate;
     } else {
       const sha = await fetchLatestCommitShaJp();
       needsUpdate = !!sha && sha !== meta.lastCommitSha;

@@ -13,6 +13,8 @@ export interface CacheMeta {
   lastCommitSha: string | null;
   cardCount:     number;
   sizeBytes:     number;
+  // version.json lastUpdate at fetch time; absent in caches written before v0.4.1
+  versionLastUpdate?: string | null;
 }
 
 // ── Userdata dir ──────────────────────────────────────────────────────────────

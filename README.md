@@ -48,6 +48,7 @@ Eksperimental rewrite dari [tcg_library (Electron)](https://github.com/nerif7/tc
 **Phase 3.5 — Export/Import + Auto-update + Polish (✅ Done)**
 - ✅ Fix: `moveQtyInput.max` now syncs when qty is changed via +/− buttons
 - ✅ Auto-update: startup SHA check vs GitHub → auto-refresh + toast if outdated; skip if rate-limited
+- ✅ Fix (v0.4.1): auto-update also compares `version.json` `lastUpdate`, so data corrections that keep the card count unchanged are downloaded
 - ✅ Fix: full move (move all copies) now merges with existing destination entry instead of creating duplicate
 - ✅ Fix: `deduplicateCollection()` runs on startup to clean up any existing duplicates; Add button disabled during async
 - ✅ Export: full backup JSON `{ collection, wishlist, meta }` via Tauri native save dialog
