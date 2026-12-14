@@ -35,6 +35,8 @@ let _authInProgress = false;
 let _backgroundHandler: ((r: SyncOutcome) => void) | null = null;
 
 export function setAuthInProgress(val: boolean): void { _authInProgress = val; }
+/** Receives results of syncs nobody is awaiting: debounced syncs and queued re-runs. */
+export function setBackgroundSyncHandler(fn: (r: SyncOutcome) => void): void { _backgroundHandler = fn; }
 export function isAuthInProgress(): boolean { return _authInProgress; }
 
 export async function runSync(): Promise<SyncOutcome> {
@@ -200,8 +202,7 @@ export async function resolveFirstLogin(
 let _debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let _maxWaitTimer:  ReturnType<typeof setTimeout> | null = null;
 
-export function scheduleDebounce(onResult: (r: SyncOutcome) => void): void {
-  _backgroundHandler = onResult;
+export function scheduleDebounce(): void {
   if (_debounceTimer) clearTimeout(_debounceTimer);
   _debounceTimer = setTimeout(() => { _debounceTimer = null; void _backgroundSync(); }, 5_000);
 

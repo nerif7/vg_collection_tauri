@@ -4,6 +4,9 @@ import type { Env, SyncPayload } from "./types.ts";
 import { verifyGoogleToken, issueJwt, authMiddleware } from "./auth.ts";
 import { upsertUser, getSyncData, putSyncData, deleteUserData } from "./sync.ts";
 
+// D1 caps a single TEXT value at ~2 MB; stay well under it.
+const MAX_PAYLOAD_BYTES = 1_500_000;
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", cors({ origin: "*" }));
@@ -31,7 +34,7 @@ app.post("/auth/google", async (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("Auth error:", msg);
-    return c.json({ error: "Authentication failed", detail: msg }, 401);
+    return c.json({ error: "Authentication failed" }, 401);
   }
 });
 
@@ -47,7 +50,15 @@ app.put("/sync", async (c) => {
   const user = await authMiddleware(c.req.raw, c.env.WORKER_SECRET);
   if (!user) return c.json({ error: "Unauthorized" }, 401);
 
-  const payload = await c.req.json<SyncPayload & { expected_last_modified_at?: number }>();
+  const raw = await c.req.text();
+  if (raw.length > MAX_PAYLOAD_BYTES) return c.json({ error: "Payload too large" }, 413);
+
+  let payload: SyncPayload & { expected_last_modified_at?: unknown };
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return c.json({ error: "Invalid JSON" }, 400);
+  }
 
   if (
     !Array.isArray(payload.collection) ||
@@ -57,8 +68,13 @@ app.put("/sync", async (c) => {
     return c.json({ error: "Invalid payload structure" }, 400);
   }
 
+  const expected = payload.expected_last_modified_at;
+  if (expected !== undefined && typeof expected !== "number") {
+    return c.json({ error: "Invalid expected_last_modified_at" }, 400);
+  }
+
   // Old clients (v0.4.0) send no expected version and overwrite unconditionally.
-  const version = await putSyncData(c.env.DB, user.sub, payload, payload.expected_last_modified_at);
+  const version = await putSyncData(c.env.DB, user.sub, payload, expected);
   if (version === null) {
     return c.json({ error: "Conflict", serverTime: Date.now() }, 409);
   }

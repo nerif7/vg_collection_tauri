@@ -69,7 +69,7 @@ export async function verifyJwt(
     ["sign", "verify"]
   );
 
-  const { payload } = await jwtVerify(token, key);
+  const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
   return payload as unknown as JwtPayload;
 }
 

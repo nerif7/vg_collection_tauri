@@ -22,14 +22,16 @@ Data koleksi asli user dipertaruhkan, jadi ini didahulukan.
 - [x] **Fix data loss saat kedua sisi berubah** — semua push lewat satu jalur three-way merge (`sync-merge.ts`); push debounce tidak lagi menimpa cloud tanpa cek versi; `id` di-assign ulang setelah merge
 - [x] **Tracking penghapusan** — three-way merge terhadap base (`userdata/sync-base.json`), tanpa tombstone dan tanpa perubahan format data; base awal diambil dari `sync-meta.json` v0.4.0 bila memungkinkan
 - [x] **Kunci pilihan konflik** — `cardCode|location|region`; dialog menampilkan lokasi + nilai sebelumnya; tombol "Semua: Pakai Cloud" diperbaiki
-- [x] **Batasi retry 409** — maksimal 3 percobaan; Worker memakai satu `UPDATE … WHERE last_modified_at = ?` (atomik) dan timestamp server
+- [x] **Batasi retry 409** — maksimal 3 percobaan; Worker memakai satu `UPDATE … WHERE last_modified_at = ?` (atomik) dan versi milik server yang selalu naik
+- [x] **Sync terpicu dari semua perubahan** — termasuk tambah kartu/wishlist dari Browse, import, dan Manage Locations
+- [x] **Hardening** (dari branch `fix/sync-and-security`) — command file Rust dibatasi ke `userdata/`, download gambar hanya dari CDN Vanguard, parameter `state` OAuth, fallback `pending-oauth.txt` desktop diperbaiki; Worker: batas payload 1,5 MB, JWT HS256, `DELETE /sync` menghapus `sync_data`, error Google tidak bocor
 - [x] **Unit test** — Vitest, `npm test`: 18 test merge + 9 test alur dua device dengan Worker palsu
-- [ ] **Deploy Worker** (`cd cloudflare-worker && npx wrangler deploy`) — wajib sebelum rilis; kompatibel dengan app v0.4.0
+- [ ] **Deploy Worker** (`cd cloudflare-worker && npx wrangler deploy` dari branch ini) — wajib sebelum uji manual; kompatibel dengan app v0.4.0
 - [ ] Rilis **v0.5.0** setelah diuji manual di PC + Android dengan skenario dua device offline. Update **kedua** device: app v0.4.0 masih bisa menimpa cloud tanpa cek versi.
 
 ### Phase 12 — Housekeeping
 
-- [ ] Samakan versi: `src-tauri/Cargo.toml` masih `0.2.0` dan `appVersion` di `export-import.ts` masih `"0.2.0"` (app `0.4.0`)
+- [ ] Samakan versi: `appVersion` di `export-import.ts` masih `"0.2.0"` (`Cargo.toml` sudah `0.4.0`)
 - [ ] Hapus deep-link yang sudah tidak dipakai (OAuth pakai loopback): `tauri-plugin-deep-link` di `Cargo.toml`, `.plugin(...)` di `lib.rs`, `deep-link:default` di capabilities, `plugins.deep-link` di `tauri.conf.json`, intent filter di `AndroidManifest.xml`
 - [ ] Pecah file > ~200 baris: `collection-tab.ts` (476), `sync-dialog.ts` (291), `sync.ts` (222), `wishlist-tab.ts` (285), `collection-db.ts` (276), `main.ts` (252), `export-import.ts` (250), `browse-tab.ts` (245)
 - [ ] GitHub Actions: `tsc --noEmit` + test di setiap push; build Windows `.exe` + Android APK otomatis saat push tag `v*`
@@ -108,9 +110,9 @@ src/
 
 tests/                        # Vitest: sync-merge.test.ts (unit), sync-flow.test.ts (dua device + Worker palsu)
 
-src-tauri/src/lib.rs          # Command: get_userdata_dir, read/write_text_file, export/import_backup,
+src-tauri/src/lib.rs          # Command (dibatasi ke userdata/): get_userdata_dir, read/write_text_file, export/import_backup,
                               #   download_image, list_dir_files, delete_file, get_file_mtime,
-                              #   start_oauth_listener, read_pending_oauth(_android)
+                              #   start_oauth_listener, read_pending_oauth
 cloudflare-worker/src/        # index.ts (router: POST /auth/google, GET/PUT/DELETE /sync),
                               #   auth.ts (token exchange + JWT), sync.ts (D1 CRUD)
 ```
@@ -123,7 +125,8 @@ cloudflare-worker/src/        # index.ts (router: POST /auth/google, GET/PUT/DEL
 - **`region` di setiap entry** — EN dan JP hidup di file yang sama; entry lama tanpa region dianggap `"EN"`
 - **Download gambar di Rust** — menghindari CORS + hotlink protection CDN
 - **Callbacks, bukan import silang** — modul tab menerima callback saat init untuk menghindari circular import
-- **OAuth loopback** (`http://127.0.0.1:PORT/callback`) di desktop dan Android; deep link ditolak Google. Android punya fallback file `pending-oauth.txt`. `client_secret` hanya ada di Worker (Cloudflare secret), tidak pernah di app.
+- **OAuth loopback** (`http://127.0.0.1:PORT/callback`) di desktop dan Android; deep link ditolak Google; parameter `state` dicek. Fallback file `userdata/pending-oauth.txt` dibaca saat app kembali fokus.
+- **Sandbox file** — semua command file Rust menolak path di luar `userdata/`; `download_image` hanya menerima `https://(en.)cf-vanguard.com`. `client_secret` hanya ada di Worker (Cloudflare secret), tidak pernah di app.
 - **Sync three-way merge** — base = snapshot terakhir yang disepakati kedua sisi (`sync-base.json`, terikat email akun); per entry: sisi yang berbeda dari base menang, keduanya berbeda = konflik. Perubahan dideteksi dari isi (bukan mtime). Push selalu membawa versi; Worker menolak (409) bila cloud sudah berubah → fetch + merge ulang (maks 3×). Sync berhenti bila file lokal rusak. Backup ke `userdata/backups/` (10 terakhir per jenis) sebelum sync yang menghapus entry cloud dan sebelum dialog konflik.
 
 ---

@@ -212,7 +212,9 @@ Hasil review menyeluruh branch `main` setelah v0.4.0. Checklist detail dan statu
 - ✅ Semua push (termasuk push otomatis 5 detik setelah edit) lewat satu jalur dengan cek versi
 - ✅ Modul baru: `sync-merge.ts` (logika murni), `sync-storage.ts`, `sync-remote.ts`; `sync.ts` 444 → 222 baris
 - ✅ Dialog konflik: kunci per lokasi, tampilkan lokasi + nilai sebelumnya, tombol "Semua: Pakai Cloud" diperbaiki
-- ✅ Retry 409 maksimal 3×; Worker: conditional write atomik + timestamp server
+- ✅ Retry 409 maksimal 3×; Worker: conditional write atomik + versi milik server yang selalu naik
+- ✅ Sync otomatis juga terpicu dari Browse (tambah kartu/wishlist), import, dan Manage Locations
+- ✅ Hardening (digabung dari branch `fix/sync-and-security`, lalu branch itu dihapus): sandbox command file Rust ke `userdata/`, whitelist host gambar, `state` OAuth, fallback `pending-oauth.txt` desktop; Worker: batas payload 1,5 MB, JWT HS256, `DELETE /sync` menghapus `sync_data`, error Google tidak bocor
 - ✅ `id` di-assign ulang setelah merge (cegah `id` ganda antar device)
 - ✅ Sync berhenti bila file lokal rusak (tidak lagi berisiko mengosongkan cloud); backup sebelum sync yang menghapus
 - ✅ Upgrade dari v0.4.0: base awal dibentuk dari `sync-meta.json` bila salah satu sisi belum berubah

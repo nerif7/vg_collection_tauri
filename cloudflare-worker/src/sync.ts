@@ -39,10 +39,11 @@ export async function getSyncData(
 }
 
 /**
- * Writes the payload with last_modified_at set from the server clock.
+ * Writes the payload with a version (last_modified_at) owned by the server: it always
+ * increases, even for two writes in the same millisecond, so device clocks never matter.
  * With expectedVersion, the write only succeeds if the row is still at that version
- * (0 = row must not exist yet), checked in the same statement so two devices
- * cannot both pass. Returns the new version, or null on a version mismatch.
+ * (0 = row must not exist yet), checked in the same statement so two devices cannot
+ * both pass. Returns the new version, or null on a version mismatch.
  */
 export async function putSyncData(
   db: D1Database,
@@ -51,46 +52,53 @@ export async function putSyncData(
   expectedVersion?: number
 ): Promise<number | null> {
   const now = Date.now();
-  const values = [
+  const data = [
     JSON.stringify(payload.collection),
     JSON.stringify(payload.wishlist),
     JSON.stringify(payload.locations),
-    now,
-    payload.app_version ?? null,
   ];
+  const appVersion = payload.app_version ?? null;
 
   if (expectedVersion === undefined) {
-    await db.prepare(
+    const row = await db.prepare(
       `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          collection_json  = excluded.collection_json,
          wishlist_json    = excluded.wishlist_json,
          locations_json   = excluded.locations_json,
-         last_modified_at = excluded.last_modified_at,
-         app_version      = excluded.app_version`
-    ).bind(userId, ...values).run();
-    return now;
+         last_modified_at = MAX(excluded.last_modified_at, sync_data.last_modified_at + 1),
+         app_version      = excluded.app_version
+       RETURNING last_modified_at`
+    ).bind(userId, ...data, now, appVersion).first<{ last_modified_at: number }>();
+    return row?.last_modified_at ?? now;
   }
 
-  const result = expectedVersion === 0
-    ? await db.prepare(
-        `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id) DO NOTHING`
-      ).bind(userId, ...values).run()
-    : await db.prepare(
-        `UPDATE sync_data
-            SET collection_json = ?, wishlist_json = ?, locations_json = ?, last_modified_at = ?, app_version = ?
-          WHERE user_id = ? AND last_modified_at = ?`
-      ).bind(...values, userId, expectedVersion).run();
+  if (expectedVersion === 0) {
+    const res = await db.prepare(
+      `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO NOTHING`
+    ).bind(userId, ...data, now, appVersion).run();
+    return res.meta.changes > 0 ? now : null;
+  }
 
-  return result.meta.changes > 0 ? now : null;
+  const version = Math.max(now, expectedVersion + 1);
+  const res = await db.prepare(
+    `UPDATE sync_data
+        SET collection_json = ?, wishlist_json = ?, locations_json = ?, last_modified_at = ?, app_version = ?
+      WHERE user_id = ? AND last_modified_at = ?`
+  ).bind(...data, version, appVersion, userId, expectedVersion).run();
+  return res.meta.changes > 0 ? version : null;
 }
 
 export async function deleteUserData(
   db: D1Database,
   userId: string
 ): Promise<void> {
-  await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+  // Explicit child delete: older deployments created sync_data without ON DELETE CASCADE.
+  await db.batch([
+    db.prepare("DELETE FROM sync_data WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM users WHERE id = ?").bind(userId),
+  ]);
 }

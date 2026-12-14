@@ -801,6 +801,14 @@ The About dialog (`about-dialog.ts`) had `v0.1.0` hardcoded since Phase 1 and wa
 
 ---
 
+### Process Note: two sessions fixed the same bug in parallel
+
+On 2026-12-13 one Claude session fixed sync on `fix/sync-and-security`; on 2026-12-14 another, starting from `main`, fixed it again on `fix/sync-stabilization` without knowing the first branch existed. Both arrived at a three-way merge and the same Worker protocol. Each also found things the other missed: the first caught that adding cards from Browse, importing and editing locations never triggered a sync, plus several security issues; the second added tests, the v0.4.0 upgrade path and safeguards against corrupted files. The second branch became the base, the first was folded in and deleted.
+
+**Lesson:** Before starting work, check for open branches (`git branch -r`), not just `main`. And unmerged work should be pushed with a note in `CLAUDE.md`, so the next session sees it.
+
+---
+
 ## Growth as a Developer
 
 **Before this project, I:**

@@ -36,7 +36,6 @@ export interface StartupCallbacks {
   setControlsDisabled:    (d: boolean) => void;
   refreshCollectionOverlay: () => Promise<void>;
   onSyncResult:           (result: Awaited<ReturnType<typeof runSync>>) => Promise<void>;
-  onBackgroundSyncResult: (result: Awaited<ReturnType<typeof runSync>>) => void;
   onForceRefresh:         () => void;
 }
 
@@ -134,9 +133,9 @@ export async function runStartup(state: AppState, cb: StartupCallbacks): Promise
 
     initCollectionTab(state.allCards, state.regionPreference, () => {
       cb.refreshCollectionOverlay().catch(() => {});
-      scheduleDebounce(cb.onBackgroundSyncResult);
+      scheduleDebounce();
     });
-    initWishlistTab(state.allCards, () => { scheduleDebounce(cb.onBackgroundSyncResult); });
+    initWishlistTab(state.allCards, () => { scheduleDebounce(); });
     setStartupProgress(85);
     await yieldToUI();
 

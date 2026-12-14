@@ -808,6 +808,10 @@ Wishlist and locations use the same rule on membership (present / absent), where
 - `id`s are per-device counters, so merged entries get `id`s reassigned (`assignIds`); otherwise deleting one entry could delete another with the same id.
 - Sync reads local files *strictly*: `collection-db` falls back to `[]` on corrupted JSON, which under three-way merge would mean "the user deleted everything".
 - Upgrading from v0.4.0: if `sync-meta.json` shows one side unchanged since the last sync, that side *is* the old base, so deletions made before updating are not undone.
+- The version is owned by the server and always increases (`MAX(now, previous + 1)`), so two writes in the same millisecond still get different versions.
+- Every change that touches user data must schedule a sync. Browse, import and Manage Locations were missed in v0.4.0, so their edits only reached the cloud when something else triggered a sync.
+
+**Related hardening:** the webview can call Rust commands, so those commands are the real security boundary. File commands now reject any path outside `userdata/`, and `download_image` only fetches from the Vanguard CDN. An injected script can no longer read or delete arbitrary files.
 
 ---
 
