@@ -135,14 +135,25 @@ export interface SyncPayload {
   schema_version?:  number;
 }
 
+// Legacy (v0.4.0) — only read once to seed the three-way merge base
 export interface SyncMeta {
-  lastSyncedAt: number;   // server timestamp — used to detect remoteDirty
-  lastLocalAt?:  number;  // local file mtime snapshot — used to detect localDirty
+  lastSyncedAt: number;
+  lastLocalAt?:  number;
 }
 
+export interface SyncSnapshot {
+  collection: CollectionEntry[];
+  wishlist:   WishlistEntry[];
+  locations:  string[];
+}
+
+// Quantity conflict for one cardCode+location+region; null = entry absent on that side
 export interface ConflictEntry {
+  key:      string;
   cardCode: string;
+  location: string;
   region:   "EN" | "JP";
-  local:    CollectionEntry | null;
-  remote:   CollectionEntry | null;
+  base:     number | null;
+  local:    number | null;
+  remote:   number | null;
 }

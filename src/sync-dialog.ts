@@ -158,22 +158,24 @@ export function showFirstLoginSyncDialog(
 
 // ── Conflict resolution dialog (Phase 10d) ────────────────────────────────────
 
+function qtyLabel(qty: number | null): string {
+  return qty === null ? "dihapus" : `×${qty}`;
+}
+
 export function showConflictDialog(
   conflicts:  ConflictEntry[],
   cardMap:    Map<string, { displayName: string }>,
   onResolve:  (resolved: Map<string, "local" | "remote">) => void,
   onCancel:   () => void
 ): void {
-  const choices = new Map<string, "local" | "remote">(
-    conflicts.map((c) => [`${c.cardCode}|${c.region}`, "local"])
-  );
+  const choices = new Map<string, "local" | "remote">(conflicts.map((c) => [c.key, "local"]));
+  const styleUpdaters: Array<() => void> = [];
 
   const backdrop = document.createElement("div");
   backdrop.className = "modal-overlay is-open";
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-labelledby", "conflict-title");
-  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) { backdrop.remove(); onCancel(); } });
 
   const box = document.createElement("div");
   box.className = "confirm-dialog";
@@ -189,22 +191,29 @@ export function showConflictDialog(
 
   const desc = document.createElement("p");
   desc.className = "confirm-msg";
-  desc.textContent = "Pilih versi mana yang ingin disimpan untuk setiap kartu:";
+  desc.textContent = "Kartu ini diubah di kedua device sejak sync terakhir. Pilih versi yang ingin disimpan:";
   box.appendChild(desc);
 
-  const close = () => backdrop.remove();
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancel(); };
+  const close = () => { backdrop.remove(); document.removeEventListener("keydown", onKey); };
+  const cancel = () => { close(); onCancel(); };
+  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) cancel(); });
 
   for (const conflict of conflicts) {
-    const key  = `${conflict.cardCode}|${conflict.region}`;
     const name = cardMap.get(conflict.cardCode)?.displayName ?? conflict.cardCode;
 
     const card = document.createElement("div");
     card.style.cssText = "border:1px solid var(--border);border-radius:8px;padding:12px;margin:8px 0";
 
     const cardTitle = document.createElement("div");
-    cardTitle.style.cssText = "font-weight:600;margin-bottom:8px";
+    cardTitle.style.cssText = "font-weight:600";
     cardTitle.textContent = `${name} (${conflict.cardCode})`;
     card.appendChild(cardTitle);
+
+    const meta = document.createElement("div");
+    meta.style.cssText = "font-size:0.85em;opacity:0.75;margin-bottom:8px";
+    meta.textContent = `Lokasi: ${conflict.location || "—"} · sebelumnya ${qtyLabel(conflict.base)}`;
+    card.appendChild(meta);
 
     const row = document.createElement("div");
     row.style.cssText = "display:flex;gap:8px";
@@ -215,23 +224,29 @@ export function showConflictDialog(
     remoteBtn.type  = "button";
     localBtn.style.flex  = "1";
     remoteBtn.style.flex = "1";
-    localBtn.textContent  = `Device ini: ×${conflict.local?.quantity ?? 0}`;
-    remoteBtn.textContent = `Cloud: ×${conflict.remote?.quantity ?? 0}`;
+    localBtn.textContent  = `Device ini: ${qtyLabel(conflict.local)}`;
+    remoteBtn.textContent = `Cloud: ${qtyLabel(conflict.remote)}`;
 
     const updateStyles = () => {
-      const choice = choices.get(key);
+      const choice = choices.get(conflict.key);
       localBtn.className  = choice === "local"  ? "btn-primary" : "btn-neutral";
       remoteBtn.className = choice === "remote" ? "btn-primary" : "btn-neutral";
     };
+    styleUpdaters.push(updateStyles);
     updateStyles();
 
-    localBtn.addEventListener("click",  () => { choices.set(key, "local");  updateStyles(); });
-    remoteBtn.addEventListener("click", () => { choices.set(key, "remote"); updateStyles(); });
+    localBtn.addEventListener("click",  () => { choices.set(conflict.key, "local");  updateStyles(); });
+    remoteBtn.addEventListener("click", () => { choices.set(conflict.key, "remote"); updateStyles(); });
 
     row.append(localBtn, remoteBtn);
     card.appendChild(row);
     box.appendChild(card);
   }
+
+  const setAll = (choice: "local" | "remote") => {
+    for (const k of choices.keys()) choices.set(k, choice);
+    styleUpdaters.forEach((update) => update());
+  };
 
   const bulkRow = document.createElement("div");
   bulkRow.style.cssText = "display:flex;gap:8px;margin-top:12px";
@@ -246,17 +261,8 @@ export function showConflictDialog(
   allRemoteBtn.textContent = "Semua: Pakai Cloud";
   allLocalBtn.style.flex  = "1";
   allRemoteBtn.style.flex = "1";
-
-  allLocalBtn.addEventListener("click",  () => {
-    for (const k of choices.keys()) choices.set(k, "local");
-    close();
-    showConflictDialog(conflicts, cardMap, onResolve, onCancel);
-  });
-  allRemoteBtn.addEventListener("click", () => {
-    for (const k of choices.keys()) choices.set(k, "remote");
-    close();
-    showConflictDialog(conflicts, cardMap, onResolve, onCancel);
-  });
+  allLocalBtn.addEventListener("click",  () => setAll("local"));
+  allRemoteBtn.addEventListener("click", () => setAll("remote"));
 
   bulkRow.append(allLocalBtn, allRemoteBtn);
   box.appendChild(bulkRow);
@@ -268,7 +274,7 @@ export function showConflictDialog(
   cancelBtn.textContent = "Batalkan";
   cancelBtn.className   = "btn-neutral";
   cancelBtn.type        = "button";
-  cancelBtn.addEventListener("click", () => { close(); onCancel(); });
+  cancelBtn.addEventListener("click", cancel);
 
   const confirmBtn = document.createElement("button");
   confirmBtn.textContent = "Simpan Pilihan";
@@ -281,8 +287,5 @@ export function showConflictDialog(
   backdrop.appendChild(box);
   document.body.appendChild(backdrop);
   trapFocus(backdrop);
-
-  document.addEventListener("keydown", function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") { close(); document.removeEventListener("keydown", onKey); onCancel(); }
-  });
+  document.addEventListener("keydown", onKey);
 }

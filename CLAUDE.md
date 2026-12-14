@@ -19,18 +19,19 @@ Urutan prioritas hasil review 2026-12-14. Kerjakan berurutan; jangan mulai fitur
 
 Data koleksi asli user dipertaruhkan, jadi ini didahulukan.
 
-- [ ] **Fix data loss saat kedua sisi berubah tanpa konflik qty** — `_performSync()` di `sync.ts` saat ini push payload lokal apa adanya, sehingga entry yang hanya ada di cloud (ditambah dari device lain) serta wishlist/locations remote tertimpa. Harus merge dua arah (collection, wishlist, locations) sebelum push.
-- [ ] **Tracking penghapusan** — tanpa tombstone/`deletedAt`, sync tidak bisa membedakan "dihapus di sini" vs "ditambah di device lain". Tentukan desain (tombstone per entry atau per-entry `updatedAt`) sebelum implementasi; perlu `schema_version` 2 + migrasi (Gap 12).
-- [ ] **Kunci pilihan konflik** — `sync-handlers.ts` memakai `cardCode|region`; harus `cardCode|location|region` agar konflik kartu sama di dua lokasi tidak berbagi pilihan.
-- [ ] **Batasi retry 409** — `CONFLICT_RETRY` saat ini rekursif tanpa batas; maksimal ~3 kali lalu laporkan error.
-- [ ] **Unit test** (Vitest) untuk `detectConflicts`, fungsi merge, dan keputusan `localDirty`/`remoteDirty`. Pisahkan logika murni sync dari I/O agar bisa dites (mis. `sync-merge.ts`).
-- [ ] Rilis **v0.5.0** setelah diuji manual di PC + Android dengan skenario dua device offline.
+- [x] **Fix data loss saat kedua sisi berubah** — semua push lewat satu jalur three-way merge (`sync-merge.ts`); push debounce tidak lagi menimpa cloud tanpa cek versi; `id` di-assign ulang setelah merge
+- [x] **Tracking penghapusan** — three-way merge terhadap base (`userdata/sync-base.json`), tanpa tombstone dan tanpa perubahan format data; base awal diambil dari `sync-meta.json` v0.4.0 bila memungkinkan
+- [x] **Kunci pilihan konflik** — `cardCode|location|region`; dialog menampilkan lokasi + nilai sebelumnya; tombol "Semua: Pakai Cloud" diperbaiki
+- [x] **Batasi retry 409** — maksimal 3 percobaan; Worker memakai satu `UPDATE … WHERE last_modified_at = ?` (atomik) dan timestamp server
+- [x] **Unit test** — Vitest, `npm test`: 18 test merge + 9 test alur dua device dengan Worker palsu
+- [ ] **Deploy Worker** (`cd cloudflare-worker && npx wrangler deploy`) — wajib sebelum rilis; kompatibel dengan app v0.4.0
+- [ ] Rilis **v0.5.0** setelah diuji manual di PC + Android dengan skenario dua device offline. Update **kedua** device: app v0.4.0 masih bisa menimpa cloud tanpa cek versi.
 
 ### Phase 12 — Housekeeping
 
-- [ ] Samakan versi: `src-tauri/Cargo.toml` masih `0.2.0` (app `0.4.0`)
+- [ ] Samakan versi: `src-tauri/Cargo.toml` masih `0.2.0` dan `appVersion` di `export-import.ts` masih `"0.2.0"` (app `0.4.0`)
 - [ ] Hapus deep-link yang sudah tidak dipakai (OAuth pakai loopback): `tauri-plugin-deep-link` di `Cargo.toml`, `.plugin(...)` di `lib.rs`, `deep-link:default` di capabilities, `plugins.deep-link` di `tauri.conf.json`, intent filter di `AndroidManifest.xml`
-- [ ] Pecah file > ~200 baris: `collection-tab.ts` (476), `sync.ts` (444), `sync-dialog.ts` (288), `wishlist-tab.ts` (285), `collection-db.ts` (276), `main.ts` (252), `export-import.ts` (250), `browse-tab.ts` (245)
+- [ ] Pecah file > ~200 baris: `collection-tab.ts` (476), `sync-dialog.ts` (291), `sync.ts` (222), `wishlist-tab.ts` (285), `collection-db.ts` (276), `main.ts` (252), `export-import.ts` (250), `browse-tab.ts` (245)
 - [ ] GitHub Actions: `tsc --noEmit` + test di setiap push; build Windows `.exe` + Android APK otomatis saat push tag `v*`
 - [ ] URL Worker di CSP masih hardcode (Gap 20) — minimal didokumentasikan di `.env.example`
 
@@ -94,13 +95,18 @@ src/
 ├── location-manager.ts       # Modal Manage Locations (tambah/rename)
 ├── export-import.ts          # Backup JSON export/import
 ├── auth.ts                   # PKCE flow, session di userdata/auth.json
-├── sync.ts                   # Orkestrator sync: push/pull/debounce/conflict detection
+├── sync.ts                   # Orkestrator sync: retry, commit hasil merge, resolusi dialog, debounce
+├── sync-merge.ts             # Logika murni three-way merge (tanpa I/O) — dites di tests/
+├── sync-storage.ts           # File lokal untuk sync: snapshot, base, backup (baca strict)
+├── sync-remote.ts            # GET/PUT ke Worker dengan versi (optimistic locking)
 ├── sync-handlers.ts          # Menangani hasil sync → dialog/toast
 ├── sync-dialog.ts            # Dialog first-login diff + resolusi konflik per entry
 ├── sync-menu.ts              # Tombol sync + menu sign-in/sign-out
 ├── confirm-dialog.ts, about-dialog.ts, toast.ts, theme.ts, context-menu.ts,
 ├── focus-trap.ts, swipe-dismiss.ts, back-button.ts, stats-collapsible.ts  # Utilitas UI
 └── styles.css                # Tailwind v4 — design tokens, layout, dark mode
+
+tests/                        # Vitest: sync-merge.test.ts (unit), sync-flow.test.ts (dua device + Worker palsu)
 
 src-tauri/src/lib.rs          # Command: get_userdata_dir, read/write_text_file, export/import_backup,
                               #   download_image, list_dir_files, delete_file, get_file_mtime,
@@ -118,7 +124,7 @@ cloudflare-worker/src/        # index.ts (router: POST /auth/google, GET/PUT/DEL
 - **Download gambar di Rust** — menghindari CORS + hotlink protection CDN
 - **Callbacks, bukan import silang** — modul tab menerima callback saat init untuk menghindari circular import
 - **OAuth loopback** (`http://127.0.0.1:PORT/callback`) di desktop dan Android; deep link ditolak Google. Android punya fallback file `pending-oauth.txt`. `client_secret` hanya ada di Worker (Cloudflare secret), tidak pernah di app.
-- **Sync berbasis snapshot seluruh file** — `localDirty = mtime lokal > lastLocalAt`, `remoteDirty = remote.last_modified_at > lastSyncedAt`; optimistic locking via `expected_last_modified_at` (Worker balas 409); debounce push 5 detik (maxWait 60 detik); snapshot ke `userdata/backups/` sebelum dialog konflik
+- **Sync three-way merge** — base = snapshot terakhir yang disepakati kedua sisi (`sync-base.json`, terikat email akun); per entry: sisi yang berbeda dari base menang, keduanya berbeda = konflik. Perubahan dideteksi dari isi (bukan mtime). Push selalu membawa versi; Worker menolak (409) bila cloud sudah berubah → fetch + merge ulang (maks 3×). Sync berhenti bila file lokal rusak. Backup ke `userdata/backups/` (10 terakhir per jenis) sebelum sync yang menghapus entry cloud dan sebelum dialog konflik.
 
 ---
 
@@ -151,8 +157,10 @@ interface Settings {
 |---|---|---|
 | `collection.json`, `wishlist.json`, `locations.json` | Data user | Ya |
 | `settings.json` | Preferensi region | Tidak (per device) |
-| `auth.json`, `sync-meta.json` | Session JWT, timestamp sync | Tidak |
-| `backups/` | Snapshot sebelum resolusi konflik | Tidak |
+| `auth.json` | Session JWT | Tidak |
+| `sync-base.json` | Base three-way merge (snapshot terakhir yang tersinkron + email) | Tidak |
+| `sync-meta.json` | Legacy v0.4.0 — hanya dibaca sekali untuk membentuk base awal | Tidak |
+| `backups/` | Snapshot sebelum konflik / sebelum sync yang menghapus | Tidak |
 | `cache/cards*.json`, `cache/cards*-meta.json` | Cache database kartu EN/JP | Tidak |
 | `images/` | Cache gambar kartu (base64) | Tidak |
 
@@ -185,8 +193,8 @@ Saat startup: cek commit SHA terbaru di GitHub → kalau beda, refresh di backgr
 
 | Item | Lokasi | Prioritas | Catatan |
 |---|---|---|---|
-| Bug sync (merge, penghapusan, kunci konflik, retry) | `sync.ts`, `sync-handlers.ts` | **Kritis** | Lihat Phase 11 |
-| Belum ada test & CI | — | Tinggi | Mulai dari `sync` + `filters.ts` |
+| Belum ada CI | — | Tinggi | Test sudah ada (`npm test`); tambahkan ke GitHub Actions di Phase 12 |
+| Test baru mencakup sync | `filters.ts` kandidat berikutnya | Sedang | |
 | File > 200 baris | lihat Phase 12 | Sedang | |
 | Grouped view belum virtualized | `collection-grouped.ts` | Rendah | Profil dulu; coba DocumentFragment; kalau kurang → flatten ke `VirtualList<GroupItem>`. Tunggu sampai koleksi > 500 entry |
 | Deep-link plugin tidak terpakai | `lib.rs`, config | Rendah | Lihat Phase 12 |
@@ -212,6 +220,7 @@ Setelah setiap commit (termasuk push), tanyakan: **"Apakah kita perlu review CLA
 npm run dev                 # Vite dev server (port 1420), browser-only
 npm run tauri dev           # Tauri dev window + HMR
 npm run build               # tsc + vite build
+npm test                    # Vitest (tests/)
 npm run tauri build         # Build Windows → src-tauri/target/release/
 npm run tauri android dev   # Jalankan di Android (USB debugging)
 npm run tauri android build # Release APK → src-tauri/gen/android/app/build/outputs/apk/
@@ -234,6 +243,7 @@ Cloud: salin `.env.example` → `.env` (`VITE_WORKER_URL`, `VITE_GOOGLE_CLIENT_I
 | `tauri-plugin-deep-link` | Tidak terpakai — hapus di Phase 12 |
 | `tailwindcss@4`, `@tailwindcss/vite` | Styling |
 | `vite`, `typescript` | Bundler + type check |
+| `vitest` | Unit test |
 | `hono`, `jose`, `wrangler` (Worker) | Router, JWT, deploy Cloudflare |
 
 CSP di `tauri.conf.json` mengizinkan CDN gambar (`en.cf-vanguard.com`, `cf-vanguard.com`), GitHub, Google OAuth, URL Worker, dan `http://127.0.0.1` (loopback OAuth).

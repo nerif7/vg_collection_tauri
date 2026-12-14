@@ -1,5 +1,5 @@
 import { loadSession, signInWithGoogle, signOut } from "./auth.ts";
-import { runSync, setAuthInProgress, setJustLoggedIn, clearSyncMeta } from "./sync.ts";
+import { runSync, setAuthInProgress, clearSyncState } from "./sync.ts";
 import { showToast } from "./toast.ts";
 import { trapFocus } from "./focus-trap.ts";
 
@@ -86,7 +86,6 @@ async function openSyncMenu(anchor: HTMLButtonElement): Promise<void> {
         setAuthInProgress(true);
         showToast("Opening Google sign in…");
         const session = await signInWithGoogle();
-        setJustLoggedIn(); // trigger first-login dialog on next sync
         await refreshSyncBtnState();
         showToast(`Signed in as ${session.email}`, "success");
         // Beri UI waktu render sebelum mulai sync (cegah white/black flash)
@@ -124,7 +123,7 @@ async function openSyncMenu(anchor: HTMLButtonElement): Promise<void> {
     _appendMenuItem(menu, "Sign out", "btn-neutral sync-menu-signout", async () => {
       backdrop.remove();
       await signOut();
-      await clearSyncMeta(); // reset baseline so next sign-in shows data-choice dialog
+      await clearSyncState(); // a base from this account must not be reused by the next one
       await refreshSyncBtnState();
       showToast("Signed out");
     });

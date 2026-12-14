@@ -784,6 +784,31 @@ Where `lastSyncedAt` was the *server timestamp* from the last sync response. On 
 
 After a pull, we read the actual mtime of the written files and save that as `lastLocalAt`. After a push, we snapshot `localMtime` (already computed at sync start) as `lastLocalAt`. Clock skew no longer affects dirty detection because we're comparing local timestamps only against each other.
 
+### 3.29 Phase 11: three-way merge instead of timestamp-based dirty flags
+
+**The problem with v0.4.0:** Sync decided *who changed* from timestamps (`localDirty` / `remoteDirty`) and then sent one side wholesale. Timestamps say *that* something changed, not *what*. When both sides had changed without a quantity clash, local was pushed as-is and everything the other device added was silently overwritten. The background push 5s after every edit was worse: it sent no expected version at all, so the Worker could never refuse it.
+
+**The idea:** Keep a third snapshot, the **base**: the last state both sides agreed on (`userdata/sync-base.json`). Every sync compares base, local and remote entry by entry (`cardCode|location|region` → quantity):
+
+| base | local | remote | result |
+|---|---|---|---|
+| 1 | 1 | 4 | 4 (only remote changed) |
+| 1 | – | 1 | deleted (only local changed) |
+| 1 | 2 | 5 | **conflict** (both changed, differently) |
+| – | 2 | – | 2 (added locally) |
+
+Wishlist and locations use the same rule on membership (present / absent), where a conflict is impossible.
+
+**Why not tombstones?** Tombstones (`deletedAt` per entry) also distinguish "deleted here" from "added there", but they change the stored format on every device and in D1, need a schema migration and a Worker change, and pile up forever. The base costs one extra local file and no format change. A location rename falls out for free: it reads as "old key deleted, new key added".
+
+**Design details worth remembering:**
+- `sync-merge.ts` is pure (no `invoke`, no DOM), so the whole decision table is unit-tested, plus a two-device flow test with a fake Worker.
+- "Changed?" is now content equality (`snapshotsEqual`), not mtimes, so clock skew no longer matters for deciding what to send.
+- The Worker's version check is a single conditional `UPDATE … WHERE last_modified_at = ?`; a separate SELECT-then-write let two devices both pass.
+- `id`s are per-device counters, so merged entries get `id`s reassigned (`assignIds`); otherwise deleting one entry could delete another with the same id.
+- Sync reads local files *strictly*: `collection-db` falls back to `[]` on corrupted JSON, which under three-way merge would mean "the user deleted everything".
+- Upgrading from v0.4.0: if `sync-meta.json` shows one side unchanged since the last sync, that side *is* the old base, so deletions made before updating are not undone.
+
 ---
 
 ## 4. Deep Dives

@@ -57,15 +57,12 @@ app.put("/sync", async (c) => {
     return c.json({ error: "Invalid payload structure" }, 400);
   }
 
-  if (payload.expected_last_modified_at !== undefined) {
-    const current = await getSyncData(c.env.DB, user.sub);
-    if (current && current.last_modified_at !== payload.expected_last_modified_at) {
-      return c.json({ error: "Conflict", serverTime: Date.now() }, 409);
-    }
+  // Old clients (v0.4.0) send no expected version and overwrite unconditionally.
+  const version = await putSyncData(c.env.DB, user.sub, payload, payload.expected_last_modified_at);
+  if (version === null) {
+    return c.json({ error: "Conflict", serverTime: Date.now() }, 409);
   }
-
-  await putSyncData(c.env.DB, user.sub, payload);
-  return c.json({ ok: true, serverTime: Date.now() });
+  return c.json({ ok: true, serverTime: version });
 });
 
 app.delete("/sync", async (c) => {

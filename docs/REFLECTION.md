@@ -783,6 +783,24 @@ The About dialog (`about-dialog.ts`) had `v0.1.0` hardcoded since Phase 1 and wa
 
 ---
 
+### Bug 23: Cloud sync silently dropped data added on the other device ✅ Fixed (Phase 11)
+
+**What happened (found in code review, 2026-12-14):** Add card X on Android and card Y on PC before either syncs. Whichever syncs second pushes its own files wholesale, and the other device's card disappears from the cloud, along with its wishlist and location changes. Deleting a card could also never sync reliably, because "missing here" looked the same as "new over there".
+
+**Root causes, all in `sync.ts`:**
+1. The "both dirty, no quantity conflict" branch pushed the local payload instead of a merge.
+2. The debounced background push (`_doPush`) sent no `expected_last_modified_at`, so it overwrote the cloud blindly on every edit.
+3. After the conflict dialog, the result was built from local data only.
+4. Conflict choices were keyed `cardCode|region`, so one card in two locations shared one choice; the "use all cloud" button rebuilt the dialog and reset every choice to local.
+5. A 409 retried recursively with no limit, and the Worker checked the version with a separate SELECT before writing.
+6. Merged entries kept their per-device `id`s, which could collide.
+
+**The fix:** Three-way merge against the last agreed snapshot (see LEARN.md §3.29), one code path for every push, a single atomic conditional write in the Worker, max 3 retries, per-location conflict keys, `id` reassignment, strict reads that stop sync on a corrupted file, and a backup in `userdata/backups/` before any sync that deletes cloud entries. 27 tests cover it, including a simulated two-device flow.
+
+**Lesson:** "Who changed last" is not enough information to merge. Without knowing what both sides started from, every difference is ambiguous, and the code quietly picks a winner. The bug survived because sync had no tests and every manual test used one device at a time.
+
+---
+
 ## Growth as a Developer
 
 **Before this project, I:**

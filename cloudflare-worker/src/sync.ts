@@ -38,28 +38,54 @@ export async function getSyncData(
   };
 }
 
+/**
+ * Writes the payload with last_modified_at set from the server clock.
+ * With expectedVersion, the write only succeeds if the row is still at that version
+ * (0 = row must not exist yet), checked in the same statement so two devices
+ * cannot both pass. Returns the new version, or null on a version mismatch.
+ */
 export async function putSyncData(
   db: D1Database,
   userId: string,
-  payload: SyncPayload
-): Promise<void> {
-  await db.prepare(
-    `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET
-       collection_json  = excluded.collection_json,
-       wishlist_json    = excluded.wishlist_json,
-       locations_json   = excluded.locations_json,
-       last_modified_at = excluded.last_modified_at,
-       app_version      = excluded.app_version`
-  ).bind(
-    userId,
+  payload: SyncPayload,
+  expectedVersion?: number
+): Promise<number | null> {
+  const now = Date.now();
+  const values = [
     JSON.stringify(payload.collection),
     JSON.stringify(payload.wishlist),
     JSON.stringify(payload.locations),
-    payload.last_modified_at,
-    payload.app_version ?? null
-  ).run();
+    now,
+    payload.app_version ?? null,
+  ];
+
+  if (expectedVersion === undefined) {
+    await db.prepare(
+      `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         collection_json  = excluded.collection_json,
+         wishlist_json    = excluded.wishlist_json,
+         locations_json   = excluded.locations_json,
+         last_modified_at = excluded.last_modified_at,
+         app_version      = excluded.app_version`
+    ).bind(userId, ...values).run();
+    return now;
+  }
+
+  const result = expectedVersion === 0
+    ? await db.prepare(
+        `INSERT INTO sync_data (user_id, collection_json, wishlist_json, locations_json, last_modified_at, app_version)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO NOTHING`
+      ).bind(userId, ...values).run()
+    : await db.prepare(
+        `UPDATE sync_data
+            SET collection_json = ?, wishlist_json = ?, locations_json = ?, last_modified_at = ?, app_version = ?
+          WHERE user_id = ? AND last_modified_at = ?`
+      ).bind(...values, userId, expectedVersion).run();
+
+  return result.meta.changes > 0 ? now : null;
 }
 
 export async function deleteUserData(

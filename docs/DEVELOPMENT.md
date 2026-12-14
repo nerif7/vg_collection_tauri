@@ -27,7 +27,7 @@ Project ini adalah eksperimen rewrite dari [tcg_library (Electron)](https://gith
 | Phase 8 | Integrasi kartu JP | v0.3.0 |
 | Phase 9 | Offline image cache | |
 | Phase 10 | Cloud Sync (Google OAuth + Cloudflare) | v0.4.0 |
-| Phase 11 | 📋 Stabilisasi Cloud Sync (bug merge, penghapusan, test) | v0.5.0 |
+| Phase 11 | 🔄 Stabilisasi Cloud Sync — three-way merge (kode ✅, tinggal deploy Worker + uji manual + rilis) | v0.5.0 |
 | Phase 12 | 📋 Housekeeping (versi, deep-link, pecah file, CI) | |
 | Phase 13 | 📋 Fitur: Stats breakdown → Bulk edit → Deck Builder | |
 
@@ -207,15 +207,20 @@ Hasil review menyeluruh branch `main` setelah v0.4.0. Checklist detail dan statu
 - ✅ Ditangani: Gap 1 (first-login dialog), 4 (clock skew), 5 (optimistic locking), 11 (maxWait), 14 (backup sebelum konflik), 18 (concurrent guard)
 - ⏳ Masih terbuka: Gap 7 (wishlist/locations tertimpa), 12 (schema mismatch), 20 (Worker URL hardcode), 21 (onboarding teman)
 
-### Phase 11 — Stabilisasi Sync (📋 Next)
-- 📋 Merge dua arah collection/wishlist/locations sebelum push
-- 📋 Tracking penghapusan (tombstone / `updatedAt`) + `schema_version` 2
-- 📋 Kunci konflik `cardCode|location|region`; retry 409 maksimal ~3×
-- 📋 Unit test (Vitest) untuk logika sync
-- 📋 Rilis v0.5.0
+### Phase 11 — Stabilisasi Sync (🔄 In progress — branch `fix/sync-stabilization`)
+- ✅ Three-way merge terhadap base (`userdata/sync-base.json`) — tambahan dari kedua device tidak lagi hilang; penghapusan ikut tersinkron; qty yang hanya berubah di satu sisi tidak memunculkan dialog
+- ✅ Semua push (termasuk push otomatis 5 detik setelah edit) lewat satu jalur dengan cek versi
+- ✅ Modul baru: `sync-merge.ts` (logika murni), `sync-storage.ts`, `sync-remote.ts`; `sync.ts` 444 → 222 baris
+- ✅ Dialog konflik: kunci per lokasi, tampilkan lokasi + nilai sebelumnya, tombol "Semua: Pakai Cloud" diperbaiki
+- ✅ Retry 409 maksimal 3×; Worker: conditional write atomik + timestamp server
+- ✅ `id` di-assign ulang setelah merge (cegah `id` ganda antar device)
+- ✅ Sync berhenti bila file lokal rusak (tidak lagi berisiko mengosongkan cloud); backup sebelum sync yang menghapus
+- ✅ Upgrade dari v0.4.0: base awal dibentuk dari `sync-meta.json` bila salah satu sisi belum berubah
+- ✅ Vitest: 27 test (`npm test`)
+- 📋 Deploy Worker, uji manual dua device, rilis v0.5.0 (update kedua device)
 
 ### Phase 12 — Housekeeping (📋)
-- 📋 Samakan versi, hapus deep-link, pecah file besar
+- 📋 Samakan versi (termasuk `appVersion` di export), hapus deep-link, pecah file besar
 - 📋 GitHub Actions: type check + test, build otomatis saat tag rilis
 
 ### Phase 13 — Fitur (📋)

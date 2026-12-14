@@ -18,7 +18,7 @@ import { initBackButton } from "./back-button.ts";
 import { isLightboxOpen, hideLightbox } from "./lightbox.ts";
 import { renderCacheInfo, setStatus, clearStats } from "./browse-stats.ts";
 import { runSync } from "./sync.ts";
-import { handleSyncResult, type SyncDeps } from "./sync-handlers.ts";
+import { handleBackgroundSyncResult, handleSyncResult, type SyncDeps } from "./sync-handlers.ts";
 import { switchRegion, openChangeRegionDialog, handleSwitchRegionClick } from "./region.ts";
 import { doFetchAndCacheEn, doFetchAndCacheJp } from "./card-loader.ts";
 import { runStartup, type AppState } from "./startup.ts";
@@ -245,6 +245,7 @@ async function init(): Promise<void> {
     setControlsDisabled,
     refreshCollectionOverlay,
     onSyncResult: (r) => handleSyncResult(r, syncDeps),
+    onBackgroundSyncResult: (r) => handleBackgroundSyncResult(r, syncDeps),
     onForceRefresh: () => void handleForceRefresh(),
   });
 }

@@ -1,9 +1,7 @@
-import type { Card, CollectionEntry, SyncPayload } from "./types.ts";
+import type { Card, CollectionEntry } from "./types.ts";
 import type { DiffEntry, DiffSummary } from "./sync-dialog.ts";
-import { loadSession } from "./auth.ts";
 import { exportBackup } from "./export-import.ts";
-import { resolveFirstLogin, resolveAndSync, runSync } from "./sync.ts";
-import { getAllCollectionEntries } from "./collection-db.ts";
+import { resolveConflicts, resolveFirstLogin, type SyncOutcome } from "./sync.ts";
 import { updateSyncTimestamp, flashSyncResult } from "./sync-menu.ts";
 import { showToast } from "./toast.ts";
 
@@ -51,13 +49,12 @@ function computeDiff(
   return { onlyLocal, onlyCloud, diffQty };
 }
 
-export async function handleSyncResult(
-  result: Awaited<ReturnType<typeof runSync>>,
-  deps: SyncDeps
-): Promise<void> {
+export async function handleSyncResult(result: SyncOutcome, deps: SyncDeps): Promise<void> {
   switch (result.status) {
     case "pulled":
-      showToast("Collection updated from cloud ✓", "success");
+    case "merged":
+      showToast(result.status === "pulled" ? "Collection updated from cloud ✓" : "Synced — changes from both devices merged ✓", "success");
+      updateSyncTimestamp();
       flashSyncResult("✓");
       await deps.reloadTabs();
       break;
@@ -71,18 +68,13 @@ export async function handleSyncResult(
       flashSyncResult("⚠");
       break;
     case "error":
-      showToast("Sync failed, working offline", "error");
+      showToast(`Sync failed: ${result.message}`, "error");
       flashSyncResult("⚠");
       break;
     case "first_login":
-      await handleFirstLoginSync(
-        result.localCount, result.remoteCount, result.localCollection,
-        result.remote, result.serverTime, deps
-      );
+      await handleFirstLoginSync(result, deps);
       break;
     case "conflict": {
-      const session = await loadSession();
-      if (!session) break;
       const { showConflictDialog } = await import("./sync-dialog.ts");
       const nameMap = new Map(deps.getAllCards().map((c) => [c.cardNo, { displayName: c.displayName }]));
       showConflictDialog(
@@ -90,24 +82,14 @@ export async function handleSyncResult(
         nameMap,
         async (choices) => {
           try {
-            const localCollection = await getAllCollectionEntries();
-            const resolved = [...localCollection];
-            for (const conflict of result.conflicts) {
-              const key    = `${conflict.cardCode}|${conflict.region}`;
-              const choice = choices.get(key) ?? "local";
-              if (choice === "remote" && conflict.remote) {
-                const idx = resolved.findIndex(
-                  (e) => e.cardCode === conflict.cardCode &&
-                         e.location === conflict.remote!.location &&
-                         e.region   === conflict.region
-                );
-                if (idx !== -1) resolved[idx] = { ...resolved[idx], quantity: conflict.remote.quantity };
-              }
+            const next = await resolveConflicts(result, choices);
+            if (next.status === "merged") {
+              showToast("Conflicts resolved ✓", "success");
+              flashSyncResult("✓");
+              await deps.reloadTabs();
+            } else {
+              await handleSyncResult(next, deps);
             }
-            await resolveAndSync(session.token, resolved, result.remote);
-            showToast("Conflicts resolved ✓", "success");
-            flashSyncResult("✓");
-            await deps.reloadTabs();
           } catch (err) {
             showToast(`Sync failed: ${err instanceof Error ? err.message : String(err)}`, "error");
           }
@@ -120,39 +102,44 @@ export async function handleSyncResult(
   }
 }
 
+/** For syncs started by edits: stay quiet unless the user needs to see or decide something. */
+export function handleBackgroundSyncResult(result: SyncOutcome, deps: SyncDeps): void {
+  if (result.status === "pushed") { updateSyncTimestamp(); return; }
+  if (result.status === "pulled" || result.status === "merged" ||
+      result.status === "conflict" || result.status === "first_login") {
+    void handleSyncResult(result, deps);
+  }
+}
+
 async function handleFirstLoginSync(
-  localCount:      number,
-  remoteCount:     number,
-  localCollection: CollectionEntry[],
-  remote:          SyncPayload,
-  serverTime:      number,
-  deps: SyncDeps
+  result: Extract<SyncOutcome, { status: "first_login" }>,
+  deps:   SyncDeps
 ): Promise<void> {
   const { showFirstLoginSyncDialog } = await import("./sync-dialog.ts");
-  const session = await loadSession();
-  if (!session) return;
+  const local  = result.local.collection;
+  const remote = result.remote.snapshot.collection;
 
   const nameMap = new Map(deps.getAllCards().map((c) => [c.cardNo, c.displayName]));
-  const diff    = computeDiff(localCollection, remote.collection as CollectionEntry[], nameMap);
+  const diff    = computeDiff(local, remote, nameMap);
 
-  showFirstLoginSyncDialog(localCount, remoteCount, diff,
+  showFirstLoginSyncDialog(local.length, remote.length, diff,
     async (choice) => {
       try {
         if (choice === "export_first") {
           await exportBackup();
-          await resolveFirstLogin("use_cloud", remote, session.token, serverTime);
+          await resolveFirstLogin("use_cloud", result);
           showToast("Backup disimpan, koleksi diganti dengan data cloud", "success");
         } else if (choice === "use_cloud") {
-          await resolveFirstLogin("use_cloud", remote, session.token, serverTime);
+          await resolveFirstLogin("use_cloud", result);
           showToast("Koleksi diperbarui dari cloud", "success");
         } else if (choice === "merge") {
-          await resolveFirstLogin("merge", remote, session.token, serverTime);
+          await resolveFirstLogin("merge", result);
           showToast("Data lokal dan cloud digabungkan", "success");
         } else if (choice === "keep_local") {
-          await resolveFirstLogin("keep_local", remote, session.token, serverTime);
+          await resolveFirstLogin("keep_local", result);
           showToast("Data lokal dikirim ke cloud", "success");
         } else {
-          await resolveFirstLogin("cancel", remote, session.token, serverTime);
+          await resolveFirstLogin("cancel", result);
         }
         await deps.reloadTabs();
       } catch (err) {
