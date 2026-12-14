@@ -26,7 +26,7 @@ Data koleksi asli user dipertaruhkan, jadi ini didahulukan.
 - [x] **Sync terpicu dari semua perubahan** — termasuk tambah kartu/wishlist dari Browse, import, dan Manage Locations
 - [x] **Hardening** (dari branch `fix/sync-and-security`) — command file Rust dibatasi ke `userdata/`, download gambar hanya dari CDN Vanguard, parameter `state` OAuth, fallback `pending-oauth.txt` desktop diperbaiki; Worker: batas payload 1,5 MB, JWT HS256, `DELETE /sync` menghapus `sync_data`, error Google tidak bocor
 - [x] **Unit test** — Vitest, `npm test`: 18 test merge + 9 test alur dua device dengan Worker palsu
-- [ ] **Deploy Worker** (`cd cloudflare-worker && npx wrangler deploy` dari branch ini) — wajib sebelum uji manual; kompatibel dengan app v0.4.0
+- [x] **Deploy Worker** — versi `215e8ce0` (2026-12-14) dari branch `fix/sync-stabilization`; kompatibel dengan app v0.4.0
 - [ ] Rilis **v0.5.0** setelah diuji manual di PC + Android dengan skenario dua device offline. Update **kedua** device: app v0.4.0 masih bisa menimpa cloud tanpa cek versi.
 
 ### Phase 12 — Housekeeping

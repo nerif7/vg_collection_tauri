@@ -219,7 +219,8 @@ Hasil review menyeluruh branch `main` setelah v0.4.0. Checklist detail dan statu
 - ✅ Sync berhenti bila file lokal rusak (tidak lagi berisiko mengosongkan cloud); backup sebelum sync yang menghapus
 - ✅ Upgrade dari v0.4.0: base awal dibentuk dari `sync-meta.json` bila salah satu sisi belum berubah
 - ✅ Vitest: 27 test (`npm test`)
-- 📋 Deploy Worker, uji manual dua device, rilis v0.5.0 (update kedua device)
+- ✅ Worker di-deploy (versi `215e8ce0`, 2026-12-14)
+- 📋 Uji manual dua device, rilis v0.5.0 (update kedua device)
 
 ### Phase 12 — Housekeeping (📋)
 - 📋 Samakan versi (termasuk `appVersion` di export), hapus deep-link, pecah file besar
