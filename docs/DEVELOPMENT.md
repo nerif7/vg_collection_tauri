@@ -1,6 +1,7 @@
 # 🛠️ Development Log — VG Collection
 
 Catatan tahap-tahap development VG Collection. Untuk ringkasan project, lihat [README](../README.md).
+Dokumen perencanaan lama (Phase 10, spesifikasi s.d. v0.4.0) ada di [`docs/archive/`](archive/).
 
 ## Latar Belakang
 
@@ -26,7 +27,9 @@ Project ini adalah eksperimen rewrite dari [tcg_library (Electron)](https://gith
 | Phase 8 | Integrasi kartu JP | v0.3.0 |
 | Phase 9 | Offline image cache | |
 | Phase 10 | Cloud Sync (Google OAuth + Cloudflare) | v0.4.0 |
-| Phase 10+ | Rencana ke depan | |
+| Phase 11 | 📋 Stabilisasi Cloud Sync (bug merge, penghapusan, test) | v0.5.0 |
+| Phase 12 | 📋 Housekeeping (versi, deep-link, pecah file, CI) | |
+| Phase 13 | 📋 Fitur: Stats breakdown → Bulk edit → Deck Builder | |
 
 ## Detail per Tahap
 
@@ -190,10 +193,39 @@ Project ini adalah eksperimen rewrite dari [tcg_library (Electron)](https://gith
 - ✅ Debug logs removed from `collection-tab.ts` + `wishlist-tab.ts`
 - ✅ Duplicate CSS rule removed (`styles.css`); "Gap X fix" code comments removed from Cloudflare Worker
 
-### Phase 10+ — Future (📋 Maybe)
-- 📋 Bulk edit: select multiple entries → change location or delete in bulk
-- 📋 Deck Builder: Vanguard deck validation + export
-- 📋 Stats breakdown: per-set, per-nation, per-rarity collection analytics
+## 🧭 Arah Pengembangan (review 2026-12-14)
+
+Hasil review menyeluruh branch `main` setelah v0.4.0. Checklist detail dan status terbaru ada di [`CLAUDE.md`](../CLAUDE.md#arah-pengembangan).
+
+### Temuan review
+- **Bug sync (kritis):** saat dua device sama-sama berubah tanpa konflik qty, data lokal di-push apa adanya sehingga entry/wishlist/lokasi dari device lain tertimpa; penghapusan tidak tercatat; kunci pilihan konflik tidak menyertakan lokasi; retry 409 tanpa batas.
+- **Konfigurasi:** `Cargo.toml` masih `0.2.0`; plugin deep-link masih terpasang padahal OAuth pakai loopback; URL Worker hardcode di CSP.
+- **Dokumentasi:** `CLAUDE.md` tertinggal (10 modul baru tidak tercatat, deep link, Known Gaps) → dirampingkan; spesifikasi lama dipindah ke [`docs/archive/`](archive/).
+- **Utang teknis:** belum ada test & CI; 8 file > 200 baris; grouped view belum virtualized.
+
+### Status Gap Phase 10
+- ✅ Ditangani: Gap 1 (first-login dialog), 4 (clock skew), 5 (optimistic locking), 11 (maxWait), 14 (backup sebelum konflik), 18 (concurrent guard)
+- ⏳ Masih terbuka: Gap 7 (wishlist/locations tertimpa), 12 (schema mismatch), 20 (Worker URL hardcode), 21 (onboarding teman)
+
+### Phase 11 — Stabilisasi Sync (📋 Next)
+- 📋 Merge dua arah collection/wishlist/locations sebelum push
+- 📋 Tracking penghapusan (tombstone / `updatedAt`) + `schema_version` 2
+- 📋 Kunci konflik `cardCode|location|region`; retry 409 maksimal ~3×
+- 📋 Unit test (Vitest) untuk logika sync
+- 📋 Rilis v0.5.0
+
+### Phase 12 — Housekeeping (📋)
+- 📋 Samakan versi, hapus deep-link, pecah file besar
+- 📋 GitHub Actions: type check + test, build otomatis saat tag rilis
+
+### Phase 13 — Fitur (📋)
+- 📋 Stats breakdown: per-set, per-nation, per-rarity
+- 📋 Bulk edit: pilih banyak entry → ubah lokasi atau hapus
+- 📋 Deck Builder: validasi deck Vanguard + export
+
+### Opsional
+- 📋 Auto-update aplikasi (Tauri updater)
+- 📋 Onboarding untuk teman (Gap 21)
 
 ## 📊 Performance
 
