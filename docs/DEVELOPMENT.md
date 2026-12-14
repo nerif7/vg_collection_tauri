@@ -220,10 +220,11 @@ Hasil review menyeluruh branch `main` setelah v0.4.0. Checklist detail dan statu
 - ✅ Upgrade dari v0.4.0: base awal dibentuk dari `sync-meta.json` bila salah satu sisi belum berubah
 - ✅ Vitest: 27 test (`npm test`)
 - ✅ Worker di-deploy (versi `215e8ce0`, 2026-12-14)
+- ✅ Plugin deep-link dihapus (tidak terpakai sejak OAuth pindah ke loopback; build script-nya menulis ulang `AndroidManifest.xml` dan membuat build Android gagal)
 - 📋 Uji manual dua device, rilis v0.5.0 (update kedua device)
 
 ### Phase 12 — Housekeeping (📋)
-- 📋 Samakan versi (termasuk `appVersion` di export), hapus deep-link, pecah file besar
+- 📋 Samakan versi (termasuk `appVersion` di export), pecah file besar
 - 📋 GitHub Actions: type check + test, build otomatis saat tag rilis
 
 ### Phase 13 — Fitur (📋)

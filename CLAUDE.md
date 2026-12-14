@@ -32,7 +32,7 @@ Data koleksi asli user dipertaruhkan, jadi ini didahulukan.
 ### Phase 12 — Housekeeping
 
 - [ ] Samakan versi: `appVersion` di `export-import.ts` masih `"0.2.0"` (`Cargo.toml` sudah `0.4.0`)
-- [ ] Hapus deep-link yang sudah tidak dipakai (OAuth pakai loopback): `tauri-plugin-deep-link` di `Cargo.toml`, `.plugin(...)` di `lib.rs`, `deep-link:default` di capabilities, `plugins.deep-link` di `tauri.conf.json`, intent filter di `AndroidManifest.xml`
+- [x] Hapus deep-link yang sudah tidak dipakai — dimajukan ke Phase 11 karena plugin ini menulis ulang `AndroidManifest.xml` saat build dan membuat build Android gagal
 - [ ] Pecah file > ~200 baris: `collection-tab.ts` (476), `sync-dialog.ts` (291), `sync.ts` (222), `wishlist-tab.ts` (285), `collection-db.ts` (276), `main.ts` (252), `export-import.ts` (250), `browse-tab.ts` (245)
 - [ ] GitHub Actions: `tsc --noEmit` + test di setiap push; build Windows `.exe` + Android APK otomatis saat push tag `v*`
 - [ ] URL Worker di CSP masih hardcode (Gap 20) — minimal didokumentasikan di `.env.example`
@@ -200,7 +200,6 @@ Saat startup: cek commit SHA terbaru di GitHub → kalau beda, refresh di backgr
 | Test baru mencakup sync | `filters.ts` kandidat berikutnya | Sedang | |
 | File > 200 baris | lihat Phase 12 | Sedang | |
 | Grouped view belum virtualized | `collection-grouped.ts` | Rendah | Profil dulu; coba DocumentFragment; kalau kurang → flatten ke `VirtualList<GroupItem>`. Tunggu sampai koleksi > 500 entry |
-| Deep-link plugin tidak terpakai | `lib.rs`, config | Rendah | Lihat Phase 12 |
 
 ---
 
@@ -243,7 +242,6 @@ Cloud: salin `.env.example` → `.env` (`VITE_WORKER_URL`, `VITE_GOOGLE_CLIENT_I
 | `tauri-plugin-opener` | Buka URL di browser sistem |
 | `tauri-plugin-dialog` | Dialog save/open native (export/import) |
 | `tauri-plugin-fs` | Baca content URI Android (import backup) |
-| `tauri-plugin-deep-link` | Tidak terpakai — hapus di Phase 12 |
 | `tailwindcss@4`, `@tailwindcss/vite` | Styling |
 | `vite`, `typescript` | Bundler + type check |
 | `vitest` | Unit test |

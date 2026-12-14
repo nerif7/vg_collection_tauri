@@ -801,6 +801,18 @@ The About dialog (`about-dialog.ts`) had `v0.1.0` hardcoded since Phase 1 and wa
 
 ---
 
+### Bug 24: Android release build failed parsing `AndroidManifest.xml` ✅ Fixed
+
+**What happened:** `npm run tauri android build` failed at `:app:processUniversalReleaseMainManifest` with "Error parsing AndroidManifest.xml", even though the committed file was valid XML.
+
+**Root cause:** `tauri-plugin-deep-link` was still installed although OAuth moved to a loopback redirect in Phase 10. Its build script rewrites `AndroidManifest.xml` on every Android build, inserting a block at the `DEEP LINK PLUGIN` marker. The same mechanism had already produced a duplicate block once (fixed by hand in `c80749b`).
+
+**The fix:** Removed the plugin entirely: Cargo dependency, `.plugin(...)` call, capability, `plugins.deep-link` config, the `vgcollection://` intent filter and the marker.
+
+**Lesson:** An unused dependency is not harmless when its build script edits your files. Remove a plugin as soon as the feature that needed it is gone.
+
+---
+
 ### Process Note: two sessions fixed the same bug in parallel
 
 On 2026-12-13 one Claude session fixed sync on `fix/sync-and-security`; on 2026-12-14 another, starting from `main`, fixed it again on `fix/sync-stabilization` without knowing the first branch existed. Both arrived at a three-way merge and the same Worker protocol. Each also found things the other missed: the first caught that adding cards from Browse, importing and editing locations never triggered a sync, plus several security issues; the second added tests, the v0.4.0 upgrade path and safeguards against corrupted files. The second branch became the base, the first was folded in and deleted.
